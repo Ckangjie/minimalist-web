@@ -74,7 +74,7 @@
             :model="loginForm"
             :rules="loginRules"
             class="login-form"
-            @keyup.enter="handleLogin"
+            @submit.prevent="handleLogin"
           >
             <div class="mb-1">
               <label class="block mb-1.5 text-[13px] font-medium text-[#334155]">管理员账号</label>
@@ -116,6 +116,7 @@
               <el-form-item prop="code">
                 <div class="flex items-center gap-2.5 w-full">
                   <el-input
+                    ref="codeInputRef"
                     v-model.trim="loginForm.code"
                     size="large"
                     placeholder="请输入验证码"
@@ -128,9 +129,11 @@
                   </el-input>
                   <button
                     type="button"
-                    class="captcha-box flex items-center justify-center w-[clamp(104px,28vw,124px)] h-44px px-1 py-0.5 rounded-[10px] border border-solid border-[#e2e8f0] bg-white overflow-hidden cursor-pointer select-none flex-shrink-0 box-border outline-none hover:border-[#94a3b8] focus-visible:border-[#409eff] hover:opacity-90"
+                    :disabled="isCaptchaLoading"
+                    class="captcha-box flex items-center justify-center w-[clamp(104px,28vw,124px)] h-44px px-1 py-0.5 rounded-[10px] border border-solid border-[#e2e8f0] bg-white overflow-hidden select-none flex-shrink-0 box-border outline-none focus-visible:border-[#409eff]"
+                    :class="isCaptchaLoading ? 'cursor-wait opacity-60' : 'cursor-pointer hover:border-[#94a3b8] hover:opacity-90'"
                     title="点击刷新验证码"
-                    @click="refreshCaptcha"
+                    @click="refreshCaptcha(true)"
                   >
                     <img
                       v-if="captchaImg"
@@ -154,11 +157,11 @@
 
             <el-button
               type="primary"
+              native-type="submit"
               class="submit-btn w-full !h-44px !rounded-[10px] !text-[15px] !font-semibold tracking-wider !border-none"
               :loading="isLoading"
-              @click="handleLogin"
             >
-              {{ isLoading ? "登 录 中..." : "登 录 控 制 台" }}
+              {{ isLoading ? "登 录 中..." : "登 录" }}
             </el-button>
           </el-form>
         </div>
@@ -172,24 +175,24 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onMounted } from "vue";
-import { useRouter, useRoute } from "vue-router";
-import { ElMessage, type FormInstance, type FormRules } from "element-plus";
+import { getCodeImg, login } from "@/api/auth";
 import {
-  User,
-  Lock,
-  Key,
-  CircleCheck,
   ChatDotRound,
+  CircleCheck,
   Compass,
-  DataAnalysis
+  DataAnalysis,
+  Key,
+  Lock,
+  User
 } from "@element-plus/icons-vue";
-import { login, getCodeImg } from "@/api/auth";
+import { ElMessage, type FormInstance, type FormRules, type InputInstance } from "element-plus";
+import { onMounted, reactive, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 
 const router = useRouter();
 const route = useRoute();
 
-const appTitle = (import.meta.env.VITE_APP_TITLE as string) || "Jie Hub 管理后台";
+const appTitle = (import.meta.env.VITE_APP_TITLE as string);
 const currentYear = new Date().getFullYear();
 
 const features = [
@@ -211,10 +214,14 @@ const features = [
 ];
 
 const loginFormRef = ref<FormInstance>();
+const codeInputRef = ref<InputInstance>();
 const isLoading = ref(false);
+const isCaptchaLoading = ref(false);
 const isRememberMe = ref(true);
 const captchaImg = ref("");
 const REMEMBER_KEY = "admin_remembered_username";
+const CAPTCHA_COOLDOWN_MS = 1000;
+let lastCaptchaRequestAt = 0;
 
 const loginForm = reactive({
   username: "admin",
@@ -229,19 +236,32 @@ const loginRules: FormRules = {
   code: [{ required: true, message: "请输入验证码", trigger: "blur" }]
 };
 
-const refreshCaptcha = async () => {
+const refreshCaptcha = async (shouldFocusCode = false, isForce = false) => {
+  if (isCaptchaLoading.value) return;
+  const now = Date.now();
+  if (!isForce && now - lastCaptchaRequestAt < CAPTCHA_COOLDOWN_MS) {
+    return;
+  }
+
+  isCaptchaLoading.value = true;
+  lastCaptchaRequestAt = now;
   try {
     const res = await getCodeImg();
     captchaImg.value = res.img;
     loginForm.uuid = res.uuid;
     loginForm.code = "";
+    if (shouldFocusCode) {
+      codeInputRef.value?.focus();
+    }
   } catch {
-    return;
+    lastCaptchaRequestAt = 0;
+  } finally {
+    isCaptchaLoading.value = false;
   }
 };
 
 const handleLogin = async () => {
-  if (!loginFormRef.value) return;
+  if (isLoading.value || !loginFormRef.value) return;
 
   try {
     await loginFormRef.value.validate();
@@ -270,7 +290,7 @@ const handleLogin = async () => {
     const redirect = (route.query.redirect as string) || "/dashboard";
     router.replace(redirect);
   } catch {
-    refreshCaptcha();
+    refreshCaptcha(false, true);
   } finally {
     isLoading.value = false;
   }
@@ -287,7 +307,7 @@ onMounted(() => {
     loginForm.username = remembered;
     isRememberMe.value = true;
   }
-  refreshCaptcha();
+  refreshCaptcha(false, true);
 });
 </script>
 
