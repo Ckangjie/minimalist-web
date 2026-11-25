@@ -186,9 +186,6 @@ export const submitOpenComment = async (
   if (content.length < 1 || content.length > 200) {
     throw new Error("留言内容需在 1–200 个字符之间");
   }
-  if (rawAvatar && (rawAvatar.length > 256 || !/^https?:\/\/.+/i.test(rawAvatar))) {
-    throw new Error("头像链接格式不合法");
-  }
   const avatar = rawAvatar || null;
 
   // 防 XSS 注入清洗

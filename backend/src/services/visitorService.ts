@@ -84,11 +84,7 @@ export const generateDiceBearAvatar = (seed?: string) => {
 const sanitizeAvatarUrl = (rawAvatar: unknown): string | null => {
   if (typeof rawAvatar !== "string") return null;
   const trimmed = rawAvatar.trim();
-  if (!trimmed) return null;
-  if (trimmed.length > 256 || !/^https?:\/\/.+/i.test(trimmed)) {
-    throw new Error("头像链接格式不合法");
-  }
-  return trimmed;
+  return trimmed || null;
 };
 
 /**
