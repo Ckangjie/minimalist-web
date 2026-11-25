@@ -3,7 +3,11 @@
     <AppHeader class="header" />
 
     <main class="layout-main main">
-      <RouterView />
+      <RouterView v-slot="{ Component }">
+        <Transition name="hub-route" mode="out-in" appear>
+          <component :is="Component" />
+        </Transition>
+      </RouterView>
     </main>
 
     <AppFooter class="footer" />

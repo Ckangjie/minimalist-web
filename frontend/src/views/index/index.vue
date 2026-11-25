@@ -93,12 +93,17 @@
         </section>
 
         <!-- 导航卡片矩阵列表 -->
-        <div v-if="hasResults" class="categories-container flex flex-col gap-10">
+        <div
+          v-if="hasResults"
+          class="categories-container flex flex-col gap-10"
+          :class="{ 'is-entering': isEntering }"
+        >
           <section
-            v-for="cat in displayCategories"
+            v-for="(cat, idx) in displayCategories"
             :id="`category-${cat.id}`"
             :key="`${cat.id}-${cat.items.length}`"
             class="category-group flex flex-col gap-4 scroll-mt-20"
+            :style="isEntering ? { '--enter-delay': `${Math.min(idx * 45, 180)}ms` } : undefined"
           >
             <div class="category-header flex flex-col gap-1">
               <div class="category-info flex items-center gap-2">
@@ -217,6 +222,9 @@ const searchKeyword = ref("");
 const fileInputRef = ref(null);
 const activeSection = ref("");
 const isMobile = ref(false);
+const isEntering = ref(false);
+let hasPlayedEntrance = false;
+let enterTimer = null;
 
 const updateIsMobile = () => {
   if (typeof window !== "undefined") {
@@ -376,6 +384,21 @@ const handleScrollSpy = () => {
 };
 
 watch(
+  () => hasResults.value,
+  (hasData) => {
+    // 仅在首次有数据呈现时触发轻量错峰进场，避免搜索过滤重排时重复闪烁
+    if (hasData && !hasPlayedEntrance) {
+      hasPlayedEntrance = true;
+      isEntering.value = true;
+      enterTimer = setTimeout(() => {
+        isEntering.value = false;
+      }, 480);
+    }
+  },
+  { immediate: true }
+);
+
+watch(
   () => displayCategories.value,
   (newVal) => {
     if (newVal.length > 0 && !activeSection.value) {
@@ -399,12 +422,35 @@ onUnmounted(() => {
   if (manualScrollTimer) {
     clearTimeout(manualScrollTimer);
   }
+  if (enterTimer) {
+    clearTimeout(enterTimer);
+  }
 });
 </script>
 
 <style lang="scss" scoped>
 .hub-layout {
   background-color: transparent;
+}
+
+.hub-sidebar {
+  animation: hubFadeUp 0.26s cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.search-section {
+  animation: hubFadeUp 0.26s cubic-bezier(0.2, 0, 0, 1) 0.04s both;
+}
+
+.categories-container.is-entering .category-group {
+  animation: hubFadeUp 0.28s cubic-bezier(0.2, 0, 0, 1) var(--enter-delay, 0ms) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-sidebar,
+  .search-section,
+  .categories-container.is-entering .category-group {
+    animation: none !important;
+  }
 }
 
 /* 侧边栏样式 */

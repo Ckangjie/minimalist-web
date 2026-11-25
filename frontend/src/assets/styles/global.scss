@@ -102,6 +102,63 @@ body::after {
   z-index: 0;
   pointer-events: none;
   background-image: var(--bg-glow);
+  animation: hubGlowIn 0.48s cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+/* ========== 轻量零阻塞微进场动效（参考封顶错峰节奏） ========== */
+@keyframes hubGlowIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes hubFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hub-route-enter-active {
+  transition:
+    opacity 0.24s cubic-bezier(0.2, 0, 0, 1),
+    transform 0.24s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.hub-route-leave-active {
+  transition:
+    opacity 0.16s cubic-bezier(0.2, 0, 0, 1),
+    transform 0.16s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.hub-route-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.hub-route-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::after {
+    animation: none !important;
+  }
+
+  .hub-route-enter-active,
+  .hub-route-leave-active {
+    transition: none !important;
+  }
 }
 
 /* ========== 鼠标跟随网格微光照亮层（Linear / Vercel 风格交互） ========== */
