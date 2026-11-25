@@ -158,7 +158,6 @@
               @selection-change="handleSelectionChange"
             >
               <el-table-column type="selection" width="48" align="center" />
-              <el-table-column prop="sortOrder" label="排序" width="60" align="center" />
               <el-table-column label="标题 / 标识" min-width="150">
                 <template #default="{ row }">
                   <div class="font-medium text-sm">{{ row.title }}</div>

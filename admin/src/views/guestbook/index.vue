@@ -80,7 +80,6 @@
           @selection-change="handleSelectionChange"
         >
         <el-table-column type="selection" width="50" align="center" />
-        <el-table-column prop="id" label="ID" width="70" align="center" />
 
         <el-table-column label="层级" width="95" align="center">
           <template #default="{ row }">

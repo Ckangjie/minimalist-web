@@ -63,8 +63,6 @@
           border
           class="w-full"
         >
-          <el-table-column prop="id" label="ID" width="70" align="center" />
-
           <el-table-column label="Logo" width="70" align="center">
             <template #default="{ row }">
               <el-avatar

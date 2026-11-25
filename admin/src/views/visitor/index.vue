@@ -63,7 +63,6 @@
           @selection-change="handleSelectionChange"
         >
           <el-table-column type="selection" width="50" align="center" />
-          <el-table-column prop="id" label="ID" width="70" align="center" />
 
           <el-table-column label="头像" width="75" align="center">
             <template #default="{ row }">
