@@ -128,7 +128,7 @@
                   </el-input>
                   <button
                     type="button"
-                    class="captcha-box flex items-center justify-center w-[clamp(104px,28vw,124px)] h-44px px-1 py-0.5 rounded-[10px] border border-[#e2e8f0] bg-white overflow-hidden cursor-pointer select-none flex-shrink-0 box-border hover:border-[#94a3b8] hover:opacity-90 active:scale-98"
+                    class="captcha-box flex items-center justify-center w-[clamp(104px,28vw,124px)] h-44px px-1 py-0.5 rounded-[10px] border border-solid border-[#e2e8f0] bg-white overflow-hidden cursor-pointer select-none flex-shrink-0 box-border outline-none hover:border-[#94a3b8] focus-visible:border-[#409eff] hover:opacity-90"
                     title="点击刷新验证码"
                     @click="refreshCaptcha"
                   >
@@ -360,7 +360,7 @@ onMounted(() => {
 }
 
 .captcha-box {
-  transition: border-color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
+  transition: border-color 0.2s ease, opacity 0.2s ease;
 }
 
 .submit-btn {
