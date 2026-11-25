@@ -11,6 +11,9 @@ export type Bindings = {
   minimalist_db?: D1Database;
   KV?: KVNamespace;
   minimalist_kv?: KVNamespace;
+  JWT_SECRET?: string;
+  ADMIN_PASSWORD?: string;
+  ALLOWED_ORIGINS?: string;
 };
 
 let localDbInstance: any = null;

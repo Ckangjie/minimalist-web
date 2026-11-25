@@ -1,6 +1,6 @@
 import { eq, and, desc, asc, like, or, sql } from "drizzle-orm";
 import { schema } from "../db";
-import { sendNotificationEmail } from "../utils/mail";
+import { sendAdminNotificationWithCooldown, sendNotificationEmail } from "../utils/mail";
 
 const { friendLink } = schema;
 
@@ -51,12 +51,34 @@ export const getOpenFriendLinks = async (db: any) => {
   return list;
 };
 
+const normalizeSiteUrl = (rawUrl: string): string => {
+  if (!rawUrl || rawUrl.length > 256 || !/^https?:\/\/.+/i.test(rawUrl)) {
+    throw new Error("网站链接格式不正确，必须以 http:// 或 https:// 开头且不超过 256 字符");
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("网站链接仅支持 http 或 https 协议");
+    }
+    parsed.hash = "";
+    const formatted = parsed.toString();
+    return formatted.endsWith("/") && parsed.pathname === "/" ? formatted.slice(0, -1) : formatted;
+  } catch {
+    throw new Error("网站链接格式不正确");
+  }
+};
+
 /**
  * 前台：访客提交友链申请
  */
-export const applyFriendLink = async (db: any, body: any, clientIp = "") => {
+export const applyFriendLink = async (
+  db: any,
+  body: any,
+  clientIp = "",
+  kv?: KVNamespace
+) => {
   const rawName = (body.name ?? "").toString().trim();
-  const rawUrl = (body.url ?? "").toString().trim();
+  const rawUrlInput = (body.url ?? "").toString().trim();
   const rawDescription = (body.description ?? "").toString().trim();
   const rawEmail = (body.email ?? "").toString().trim();
   const rawLogo = (body.logo ?? "").toString().trim();
@@ -66,15 +88,17 @@ export const applyFriendLink = async (db: any, body: any, clientIp = "") => {
     throw new Error("网站名称长度需在 2 到 40 个字符之间");
   }
 
-  if (!rawUrl || !/^https?:\/\/.+/i.test(rawUrl)) {
-    throw new Error("网站链接格式不正确，必须以 http:// 或 https:// 开头");
+  const rawUrl = normalizeSiteUrl(rawUrlInput);
+
+  if (rawLogo && (rawLogo.length > 256 || !/^(https?:\/\/|\/).+/i.test(rawLogo))) {
+    throw new Error("网站 Logo 链接格式不正确");
   }
 
   if (rawDescription && rawDescription.length > 200) {
     throw new Error("网站描述长度不能超过 200 个字符");
   }
 
-  if (rawEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+  if (rawEmail && (rawEmail.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail))) {
     throw new Error("联系邮箱格式不正确");
   }
 
@@ -155,7 +179,14 @@ export const applyFriendLink = async (db: any, body: any, clientIp = "") => {
         </div>
       `;
 
-      await sendNotificationEmail(ADMIN_EMAIL, subject, html);
+      await sendAdminNotificationWithCooldown(
+        kv,
+        "friend_link_admin",
+        ADMIN_EMAIL,
+        subject,
+        html,
+        60
+      );
     } catch (mailErr) {
       console.error("[Mail] 发送站长友链申请通知邮件异常:", mailErr);
     }

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { eq, and, isNull, desc, asc, like, inArray, sql } from "drizzle-orm";
 import { schema } from "../db";
-import { sendNotificationEmail } from "../utils/mail";
+import { sendAdminNotificationWithCooldown, sendNotificationEmail } from "../utils/mail";
 import { calculateVectorScore } from "../utils/vector";
 import { sensitiveFilter } from "../utils/sensitiveFilter";
 
@@ -35,10 +35,10 @@ export const sanitizeText = (str: string): string => {
     .replace(/`/g, "&#96;");
 };
 
-export const buildSourceHash = (clientIp: string, userAgent = ""): string => {
+export const buildSourceHash = (clientIp: string): string => {
   return crypto
     .createHash("sha256")
-    .update(`${clientIp}::${userAgent}`)
+    .update(clientIp)
     .digest("hex");
 };
 
@@ -171,14 +171,14 @@ export const submitOpenComment = async (
   db: any,
   body: Record<string, any>,
   clientIp: string,
-  userAgent = ""
+  kv?: KVNamespace
 ) => {
   const nickname = (body.nickname ?? "").toString().trim();
   const content = (body.content ?? "").toString().trim();
   const rawEmail = (body.email ?? "").toString().trim();
   const rootId = body.rootId ? Number(body.rootId) : null;
   const replyToId = body.replyToId ? Number(body.replyToId) : null;
-  const avatar = typeof body.avatar === "string" ? body.avatar.trim() : null;
+  const rawAvatar = typeof body.avatar === "string" ? body.avatar.trim() : "";
 
   if (nickname.length < 2 || nickname.length > 20) {
     throw new Error("昵称长度需在 2–20 个字符之间");
@@ -186,6 +186,10 @@ export const submitOpenComment = async (
   if (content.length < 1 || content.length > 200) {
     throw new Error("留言内容需在 1–200 个字符之间");
   }
+  if (rawAvatar && (rawAvatar.length > 256 || !/^https?:\/\/.+/i.test(rawAvatar))) {
+    throw new Error("头像链接格式不合法");
+  }
+  const avatar = rawAvatar || null;
 
   // 防 XSS 注入清洗
   const safeNickname = sanitizeText(nickname);
@@ -199,26 +203,9 @@ export const submitOpenComment = async (
     email = rawEmail;
   }
 
-  // 基础防刷频率控制：限制前台评论频率为 5 秒一次
-  const sourceHash = buildSourceHash(clientIp, userAgent);
-  const limitSeconds = 5;
+  // 基于可信 IP 生成来源指纹用于审计追溯（频率限制已在路由层通过 KV 中间件拦截）
+  const sourceHash = buildSourceHash(clientIp);
   const now = new Date();
-  const secondsAgo = new Date(now.getTime() - limitSeconds * 1000);
-  const secondsAgoStr = formatDateTime(secondsAgo);
-
-  const recentCount = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(guestbookComment)
-    .where(
-      and(
-        eq(guestbookComment.sourceHash, sourceHash),
-        sql`datetime(${guestbookComment.createdAt}) >= datetime(${secondsAgoStr})`
-      )
-    );
-
-  if (Number(recentCount?.[0]?.count ?? 0) > 0) {
-    throw new Error(`提交过于频繁，请稍后再试（提交频率限制为 ${limitSeconds} 秒）`);
-  }
 
   // 敏感词 DFA 规则分级判定
   const filterResult = sensitiveFilter.checkContentAndNickname(content, nickname);
@@ -349,7 +336,14 @@ export const submitOpenComment = async (
         </div>
       `;
 
-      await sendNotificationEmail(ADMIN_EMAIL, adminSubject, adminHtml);
+      await sendAdminNotificationWithCooldown(
+        kv,
+        "guestbook_admin",
+        ADMIN_EMAIL,
+        adminSubject,
+        adminHtml,
+        60
+      );
     } catch (adminMailErr) {
       console.error("[Mail] 发送站长通知邮件异常:", adminMailErr);
     }

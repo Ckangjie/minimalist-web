@@ -1,21 +1,13 @@
 import type { Context } from "hono";
+import type { Bindings } from "../db";
 import { getDb } from "../db";
+import { getKv, getTrustedClientIp } from "../utils/auth";
 import { success, fail } from "../utils/response";
 import * as friendLinkService from "../services/friendLinkService";
 
-const getDatabase = (c: Context) => {
+const getDatabase = (c: Context<{ Bindings: Bindings }>) => {
   const d1 = c.env?.DB ?? c.env?.minimalist_db;
   return getDb(d1);
-};
-
-const getClientIp = (c: Context): string => {
-  const cfIp = c.req.header("cf-connecting-ip");
-  if (cfIp) return cfIp;
-  const xff = c.req.header("x-forwarded-for");
-  if (xff) return xff.split(",")[0].trim();
-  const xRealIp = c.req.header("x-real-ip");
-  if (xRealIp) return xRealIp;
-  return "127.0.0.1";
 };
 
 /**
@@ -34,12 +26,13 @@ export const getOpenList = async (c: Context) => {
 /**
  * 前台：访客申请添加友链
  */
-export const apply = async (c: Context) => {
+export const apply = async (c: Context<{ Bindings: Bindings }>) => {
   try {
     const db = getDatabase(c);
     const body = await c.req.json();
-    const clientIp = getClientIp(c);
-    const result = await friendLinkService.applyFriendLink(db, body, clientIp);
+    const clientIp = getTrustedClientIp(c);
+    const kv = getKv(c.env);
+    const result = await friendLinkService.applyFriendLink(db, body, clientIp, kv);
     return success(c, result, "申请已提交，审核结果将发送至您的邮箱，感谢支持！");
   } catch (error: any) {
     return fail(c, error?.message ?? "提交申请失败");

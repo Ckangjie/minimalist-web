@@ -1,5 +1,7 @@
 import type { Context } from "hono";
+import type { Bindings } from "../db";
 import { getDb } from "../db";
+import { getKv, getTrustedClientIp } from "../utils/auth";
 import { success, fail } from "../utils/response";
 import {
   syncVisitorUser,
@@ -17,17 +19,15 @@ const getDatabase = (c: Context) => {
 /**
  * 前台：同步或注册访客用户（固定昵称，不可随意篡改）
  */
-export const syncVisitor = async (c: Context) => {
+export const syncVisitor = async (c: Context<{ Bindings: Bindings }>) => {
   try {
     const db = getDatabase(c);
     const body = await c.req.json().catch(() => ({}));
-    const clientIp =
-      c.req.header("cf-connecting-ip") ||
-      c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ||
-      "127.0.0.1";
+    const clientIp = getTrustedClientIp(c);
     const userAgent = c.req.header("user-agent") || "";
+    const kv = getKv(c.env);
 
-    const data = await syncVisitorUser(db, body, clientIp, userAgent);
+    const data = await syncVisitorUser(db, body, clientIp, userAgent, kv);
     return success(c, data, "同步成功");
   } catch (error: any) {
     return fail(c, error.message || "同步用户信息失败", 400);

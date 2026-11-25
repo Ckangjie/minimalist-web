@@ -1,23 +1,41 @@
 import { eq, desc, like, or, inArray, sql, and } from "drizzle-orm";
 import { guestbookVisitor } from "../db/schema";
+import { consumeRateQuota } from "../middlewares/rateLimit";
 
 const formatDateTime = (date: Date = new Date()) => {
   const pad = (n: number) => n.toString().padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 };
 
+const MAX_ACTIVE_SESSIONS = 5000;
+const SESSION_TTL_MS = 5 * 60 * 1000;
+const UUID_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 // 内存中维护近 5 分钟活跃会话（UUID -> timestamp）
 const activeSessions = new Map<string, number>();
 
 export const recordActiveSession = (uuid: string) => {
-  if (uuid) {
-    activeSessions.set(uuid, Date.now());
+  if (!uuid || !UUID_PATTERN.test(uuid)) return;
+  const now = Date.now();
+  if (activeSessions.size >= MAX_ACTIVE_SESSIONS) {
+    const expireBefore = now - SESSION_TTL_MS;
+    for (const [id, time] of activeSessions.entries()) {
+      if (time < expireBefore) {
+        activeSessions.delete(id);
+      }
+    }
+    if (activeSessions.size >= MAX_ACTIVE_SESSIONS) {
+      const oldestKey = activeSessions.keys().next().value;
+      if (oldestKey) activeSessions.delete(oldestKey);
+    }
   }
+  activeSessions.set(uuid, now);
 };
 
 export const getOnlineCount = () => {
   const now = Date.now();
-  const fiveMinutesAgo = now - 5 * 60 * 1000;
+  const fiveMinutesAgo = now - SESSION_TTL_MS;
   for (const [id, time] of activeSessions.entries()) {
     if (time < fiveMinutesAgo) {
       activeSessions.delete(id);
@@ -63,6 +81,16 @@ export const generateDiceBearAvatar = (seed?: string) => {
   return `https://api.dicebear.com/9.x/${style}/svg?seed=${safeSeed}`;
 };
 
+const sanitizeAvatarUrl = (rawAvatar: unknown): string | null => {
+  if (typeof rawAvatar !== "string") return null;
+  const trimmed = rawAvatar.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > 256 || !/^https?:\/\/.+/i.test(trimmed)) {
+    throw new Error("头像链接格式不合法");
+  }
+  return trimmed;
+};
+
 /**
  * 前台：同步或注册浏览器唯一访客用户（固定昵称与专属 DiceBear 头像，不可随意篡改）
  */
@@ -70,12 +98,20 @@ export const syncVisitorUser = async (
   db: any,
   body: { uuid: string; defaultNickname?: string; email?: string; avatar?: string },
   clientIp = "",
-  userAgent = ""
+  userAgent = "",
+  kv?: KVNamespace
 ) => {
-  const uuid = (body.uuid ?? "").trim();
-  if (!uuid) {
-    throw new Error("UUID 不能为空");
+  const uuid = (body.uuid ?? "").toString().trim();
+  if (!uuid || !UUID_PATTERN.test(uuid)) {
+    throw new Error("无效的访客标识");
   }
+
+  const safeEmail = typeof body.email === "string" ? body.email.trim() : null;
+  if (safeEmail && (safeEmail.length > 100 || !EMAIL_PATTERN.test(safeEmail))) {
+    throw new Error("请输入合法的邮箱地址");
+  }
+
+  const validatedAvatar = sanitizeAvatarUrl(body.avatar);
 
   recordActiveSession(uuid);
 
@@ -93,15 +129,14 @@ export const syncVisitorUser = async (
     const updates: Record<string, any> = {};
 
     // 如果用户提交了新邮箱，则更新邮箱
-    const newEmail = typeof body.email === "string" ? body.email.trim() : null;
-    if (newEmail !== null && newEmail !== user.email) {
-      updates.email = newEmail || null;
-      user.email = newEmail || null;
+    if (safeEmail !== null && safeEmail !== user.email) {
+      updates.email = safeEmail || null;
+      user.email = safeEmail || null;
     }
 
     // 若老用户数据库中无头像，自动分配或使用传入的头像
     if (!user.avatar) {
-      const assignedAvatar = (body.avatar ?? "").trim() || generateDiceBearAvatar(user.uuid);
+      const assignedAvatar = validatedAvatar || generateDiceBearAvatar(user.uuid);
       updates.avatar = assignedAvatar;
       user.avatar = assignedAvatar;
     }
@@ -122,22 +157,29 @@ export const syncVisitorUser = async (
     };
   }
 
-  // 2. 数据库中不存在，初次生成用户信息并持久化存入数据表
-  let nickname = (body.defaultNickname ?? "").trim();
+  // 2. 限制单 IP 每日新注册访客次数，防止恶意生成随机 UUID 灌爆用户表
+  if (clientIp) {
+    const regQuota = await consumeRateQuota(kv, `visitor_reg:${clientIp}`, 86400, 10);
+    if (!regQuota.isAllowed) {
+      throw new Error("今日新访客注册数量已达上限，请明天再试");
+    }
+  }
+
+  // 3. 数据库中不存在，初次生成用户信息并持久化存入数据表
+  let nickname = (body.defaultNickname ?? "").toString().trim();
   if (nickname.length < 2 || nickname.length > 20) {
     nickname = `极客漫游者_${Math.floor(1000 + Math.random() * 9000)}`;
   }
 
-  const rawEmail = typeof body.email === "string" ? body.email.trim() : null;
-  const avatar = (body.avatar ?? "").trim() || generateDiceBearAvatar(uuid);
+  const avatar = validatedAvatar || generateDiceBearAvatar(uuid);
 
   const insertData = {
     uuid,
     nickname,
     avatar,
-    email: rawEmail || null,
-    clientIp,
-    userAgent,
+    email: safeEmail || null,
+    clientIp: clientIp.slice(0, 64),
+    userAgent: userAgent.slice(0, 256),
     status: "active",
     createdAt: nowStr,
     updatedAt: nowStr
@@ -148,7 +190,7 @@ export const syncVisitorUser = async (
   return {
     uuid,
     nickname,
-    email: rawEmail || "",
+    email: safeEmail || "",
     avatar
   };
 };

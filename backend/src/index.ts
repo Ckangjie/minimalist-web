@@ -1,105 +1,83 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { bodyLimit } from "hono/body-limit";
 import apiRouter from "./routes";
 import type { Bindings } from "./db";
+import type { AuthVariables } from "./middlewares/auth";
 
-const app = new Hono<{ Bindings: Bindings }>();
+const app = new Hono<{ Bindings: Bindings; Variables: AuthVariables }>();
 
-let isD1Initialized = false;
+const isAllowedOrigin = (origin: string, allowedExtra?: string): boolean => {
+  if (!origin) return false;
 
-// 跨域处理与安全头
+  const extraList = (allowedExtra ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (extraList.includes(origin)) return true;
+
+  try {
+    const url = new URL(origin);
+    const { protocol, hostname } = url;
+
+    if (
+      (protocol === "http:" || protocol === "https:") &&
+      (hostname === "localhost" || hostname === "127.0.0.1")
+    ) {
+      return true;
+    }
+
+    if (protocol !== "https:") return false;
+
+    if (hostname === "ccwu.cc" || hostname.endsWith(".ccwu.cc")) return true;
+    if (
+      hostname === "minimalist-web-admin.pages.dev" ||
+      hostname.endsWith(".minimalist-web-admin.pages.dev") ||
+      hostname === "minimalist-web-frontend.pages.dev" ||
+      hostname.endsWith(".minimalist-web-frontend.pages.dev")
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+
+  return false;
+};
+
+// 跨域白名单控制
 app.use(
   "/api/*",
   cors({
-    origin: "*",
+    origin: (origin, c) => {
+      if (!origin) return undefined;
+      return isAllowedOrigin(origin, c.env?.ALLOWED_ORIGINS) ? origin : undefined;
+    },
     allowHeaders: ["Content-Type", "Authorization"],
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"]
   })
 );
 
-// 确保 Cloudflare D1 数据库全量表结构自动初始化（包含留言表、审核日志表、访客表与对应索引）
+// 批量导入允许 1MB 请求体，其余接口限制 64KB 防止恶意大包攻击
+app.use(
+  "/api/admin/nav/batch-import",
+  bodyLimit({
+    maxSize: 1024 * 1024,
+    onError: (c) =>
+      c.json({ code: 413, message: "导入数据过大，单次请勿超过 1MB", data: null }, 413)
+  })
+);
+
 app.use("/api/*", async (c, next) => {
-  const d1 = c.env?.DB ?? c.env?.minimalist_db;
-  if (d1 && !isD1Initialized && typeof (d1 as any).exec === "function") {
-    try {
-      await (d1 as any).exec(`
-        -- 留言表
-        CREATE TABLE IF NOT EXISTS guestbook_comment (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          root_id INTEGER,
-          reply_to_id INTEGER,
-          level INTEGER NOT NULL,
-          nickname TEXT NOT NULL,
-          content TEXT NOT NULL,
-          author_type TEXT NOT NULL,
-          admin_id INTEGER,
-          email TEXT,
-          status TEXT NOT NULL,
-          created_at TEXT NOT NULL DEFAULT (datetime('now')),
-          updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-          reviewed_at TEXT,
-          reviewed_by INTEGER,
-          deleted_at TEXT,
-          source_hash TEXT
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_root_status_time ON guestbook_comment (root_id, status, deleted_at, created_at, id);
-        CREATE INDEX IF NOT EXISTS idx_status_time ON guestbook_comment (status, deleted_at, created_at, id);
-        CREATE INDEX IF NOT EXISTS idx_source_time ON guestbook_comment (source_hash, created_at);
-
-        -- 审核操作日志表
-        CREATE TABLE IF NOT EXISTS guestbook_audit_log (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          comment_id INTEGER NOT NULL,
-          operator_id INTEGER NOT NULL,
-          action TEXT NOT NULL,
-          before_status TEXT,
-          after_status TEXT,
-          created_at TEXT NOT NULL DEFAULT (datetime('now')),
-          remark TEXT
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_audit_comment_time ON guestbook_audit_log (comment_id, created_at);
-        CREATE INDEX IF NOT EXISTS idx_audit_operator_time ON guestbook_audit_log (operator_id, created_at);
-
-        -- 访客用户表
-        CREATE TABLE IF NOT EXISTS guestbook_visitor (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          uuid TEXT NOT NULL UNIQUE,
-          nickname TEXT NOT NULL,
-          email TEXT,
-          client_ip TEXT,
-          user_agent TEXT,
-          status TEXT NOT NULL DEFAULT 'active',
-          created_at TEXT NOT NULL DEFAULT (datetime('now')),
-          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_visitor_uuid ON guestbook_visitor (uuid);
-
-        -- 友情链接表
-        CREATE TABLE IF NOT EXISTS friend_link (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          name TEXT NOT NULL,
-          url TEXT NOT NULL,
-          logo TEXT,
-          description TEXT,
-          email TEXT,
-          status TEXT NOT NULL DEFAULT 'pending',
-          sort_order INTEGER NOT NULL DEFAULT 0,
-          reject_reason TEXT,
-          created_at TEXT NOT NULL DEFAULT (datetime('now')),
-          reviewed_at TEXT
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_friend_link_status_sort ON friend_link (status, sort_order, created_at);
-      `);
-      isD1Initialized = true;
-    } catch (e) {
-      console.warn("D1 全量表结构自动初始化异常:", e);
-    }
+  if (c.req.path === "/api/admin/nav/batch-import") {
+    await next();
+    return;
   }
-  await next();
+  return bodyLimit({
+    maxSize: 64 * 1024,
+    onError: (ctx) =>
+      ctx.json({ code: 413, message: "请求体过大，请精简后重试", data: null }, 413)
+  })(c, next);
 });
 
 // 挂载 API 子路由
