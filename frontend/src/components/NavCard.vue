@@ -6,6 +6,25 @@
     class="nav-card flex flex-col gap-2 sm:gap-2.5 p-2.5 sm:p-4 rounded-xl border transition-transform duration-200 relative overflow-hidden select-none"
     @click="handleCardClick"
   >
+    <button
+      v-if="showPin && canPin"
+      type="button"
+      class="card-pin-btn"
+      :class="{ 'is-pinned': isItemPinned }"
+      :title="isItemPinned ? '取消置顶' : '置顶到常用直达'"
+      :aria-label="isItemPinned ? '取消置顶' : '置顶到常用直达'"
+      @mousedown.stop
+      @click.stop.prevent="handleTogglePin"
+    >
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" :fill="isItemPinned ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2">
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M11.48 3.499a.562.562 0 0 1 1.04 0l2.125 5.111a.563.563 0 0 0 .475.345l5.518.442c.499.04.701.663.321.988l-4.204 3.602a.563.563 0 0 0-.182.557l1.285 5.385a.562.562 0 0 1-.84.61l-4.725-2.885a.562.562 0 0 0-.586 0L6.982 20.54a.562.562 0 0 1-.84-.61l1.285-5.386a.562.562 0 0 0-.182-.557l-4.204-3.602a.562.562 0 0 1 .321-.988l5.518-.442a.563.563 0 0 0 .475-.345L11.48 3.5Z"
+        />
+      </svg>
+    </button>
+
     <div class="card-header flex items-center gap-2 sm:gap-3 min-w-0">
       <div class="card-icon-box w-7.5 h-7.5 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden">
         <span
@@ -37,15 +56,31 @@
         </div>
       </div>
 
-      <div class="card-title-group flex-1 min-w-0 flex items-center gap-1 sm:gap-1.5">
-        <span class="card-title font-semibold text-xs sm:text-sm truncate">{{ item.title }}</span>
+      <div class="card-title-group flex-1 min-w-0 flex items-center gap-1 sm:gap-1.5" :class="{ 'pr-5': showPin && canPin }">
+        <span class="card-title font-semibold text-xs sm:text-sm truncate">
+          <template v-if="hasHighlight">
+            <template v-for="(seg, idx) in titleSegments" :key="idx">
+              <mark v-if="seg.isMatch" class="card-highlight">{{ seg.text }}</mark>
+              <template v-else>{{ seg.text }}</template>
+            </template>
+          </template>
+          <template v-else>{{ item.title }}</template>
+        </span>
         <span v-if="item.tag" class="card-tag text-[10px] sm:text-xs px-1 sm:px-1.5 py-0.2 sm:py-0.5 rounded flex-shrink-0 max-w-14 sm:max-w-none truncate">
           {{ item.tag }}
         </span>
       </div>
     </div>
 
-    <p class="card-desc text-[11px] sm:text-xs leading-relaxed m-0 flex-1">{{ item.desc }}</p>
+    <p class="card-desc text-[11px] sm:text-xs leading-relaxed m-0 flex-1">
+      <template v-if="hasHighlight">
+        <template v-for="(seg, idx) in descSegments" :key="idx">
+          <mark v-if="seg.isMatch" class="card-highlight">{{ seg.text }}</mark>
+          <template v-else>{{ seg.text }}</template>
+        </template>
+      </template>
+      <template v-else>{{ item.desc }}</template>
+    </p>
 
     <!-- 底部操作区：统一放置在卡片底部右侧，彻底释放顶部标题空间 -->
     <div v-if="hasRepo || hasDownload" class="card-actions flex items-center justify-end gap-1.5 pt-1 mt-auto">
@@ -79,16 +114,37 @@
 </template>
 
 <script setup>
+import { useQuickAccess } from "@/composables/useQuickAccess";
+import { splitHighlightSegments } from "@/utils/search";
+import { appendSiteRef } from "@/utils/url";
 import { ElMessage } from "element-plus";
 import { computed, ref } from "vue";
-import { appendSiteRef } from "@/utils/url";
 
 const props = defineProps({
   item: {
     type: Object,
     required: true
+  },
+  highlightKeyword: {
+    type: String,
+    default: ""
+  },
+  showPin: {
+    type: Boolean,
+    default: true
   }
 });
+
+const { isPinned, togglePin, recordVisit } = useQuickAccess();
+
+const hasHighlight = computed(() => Boolean(props.highlightKeyword?.trim()));
+const titleSegments = computed(() => splitHighlightSegments(props.item.title, props.highlightKeyword));
+const descSegments = computed(() => splitHighlightSegments(props.item.desc, props.highlightKeyword));
+const isItemPinned = computed(() => isPinned(props.item));
+
+const handleTogglePin = () => {
+  togglePin(props.item);
+};
 
 const hasIconError = ref(false);
 
@@ -177,6 +233,8 @@ const cardTargetUrl = computed(() => {
   return appendSiteRef(rawUrl);
 });
 
+const canPin = computed(() => Boolean(cardTargetUrl.value));
+
 // 计算下载保存文件名
 const downloadFileName = computed(() => {
   if (!hasDownload.value) return "";
@@ -220,11 +278,13 @@ const handleDownload = (event) => {
   ElMessage.success(`开始下载：${props.item.title}`);
 };
 
-// 点击卡片本体：若无有效外链则阻止默认行为，绝不触发下载
+// 点击卡片本体：若无有效外链则阻止默认行为，有效外链自动记录最近访问
 const handleCardClick = (event) => {
   if (!cardTargetUrl.value) {
     event.preventDefault();
+    return;
   }
+  recordVisit(props.item);
 };
 
 // 提取域名并获取 Favicon
@@ -275,6 +335,10 @@ const avatarBgColor = computed(() => {
     transform: translateY(-3px);
     border-color: var(--primary-color);
     box-shadow: var(--card-shadow-hover);
+
+    .card-pin-btn {
+      opacity: 1;
+    }
 
     .card-download-btn {
       border-color: var(--primary-color);
@@ -356,6 +420,55 @@ const avatarBgColor = computed(() => {
   &:active {
     transform: scale(0.96);
   }
+}
+
+.card-pin-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: none;
+  background-color: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.16s ease, color 0.16s ease, background-color 0.16s ease, transform 0.16s ease;
+
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color: var(--bg-surface-soft);
+      color: var(--text-primary);
+      transform: scale(1.08);
+    }
+
+    &.is-pinned:hover {
+      color: #f59e0b;
+    }
+  }
+
+  &.is-pinned {
+    opacity: 1;
+    color: #f59e0b;
+  }
+
+  @media (hover: none) {
+    opacity: 0.45;
+    background-color: transparent;
+  }
+}
+
+.card-highlight {
+  background-color: var(--primary-light);
+  color: var(--primary-color);
+  border-radius: 3px;
+  padding: 0 2px;
+  font-weight: 600;
 }
 
 .card-desc {

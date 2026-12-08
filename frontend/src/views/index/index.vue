@@ -74,6 +74,36 @@
           </div>
         </section>
 
+        <!-- 常用直达区块（仅系统导航下展示，置顶优先 + 最近访问，无数据或搜索中自动隐藏） -->
+        <section
+          v-if="currentNavMode === 'system' && !hasActiveSearch && hasQuickAccess"
+          class="quick-access-section flex flex-col gap-3"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h2 class="category-title text-base sm:text-lg font-bold m-0">常用直达</h2>
+              <el-tag size="small" type="info" round class="category-tag">
+                {{ displayQuickAccessItems.length }}
+              </el-tag>
+            </div>
+            <button
+              v-if="hasRecent"
+              type="button"
+              class="quick-clear-btn text-xs cursor-pointer"
+              @click="clearRecent"
+            >
+              清空最近
+            </button>
+          </div>
+          <div class="cards-grid grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
+            <NavCard
+              v-for="item in displayQuickAccessItems"
+              :key="`qa-${item.id || item.url}`"
+              :item="item"
+            />
+          </div>
+        </section>
+
         <!-- 搜索状态与实时统计反馈 -->
         <section v-if="hasActiveSearch && currentNavMode !== 'tools'" class="search-feedback-section p-3 rounded-lg border">
           <div class="search-feedback-header flex items-center justify-between text-sm">
@@ -121,6 +151,7 @@
                 v-for="item in cat.items"
                 :key="item.id"
                 :item="item"
+                :highlight-keyword="searchKeyword"
               />
             </div>
           </section>
@@ -178,6 +209,7 @@
 import NavCard from "@/components/NavCard.vue";
 import SearchBar from "@/components/SearchBar.vue";
 import { useBookmarks } from "@/composables/useBookmarks";
+import { useQuickAccess } from "@/composables/useQuickAccess";
 import { Loading } from "@element-plus/icons-vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -198,6 +230,17 @@ const {
   importFromFile,
   clearCustomBookmarks
 } = useBookmarks();
+
+const {
+  quickAccessItems,
+  hasQuickAccess,
+  hasRecent,
+  clearRecent
+} = useQuickAccess();
+
+const displayQuickAccessItems = computed(() => {
+  return quickAccessItems.value.slice(0, 8);
+});
 
 // 是否处于云端 API 加载中
 const isNavLoading = computed(() => {
@@ -514,6 +557,18 @@ onUnmounted(() => {
 
 .category-desc {
   color: var(--text-muted);
+}
+
+.quick-clear-btn {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  color: var(--text-muted);
+  transition: color 0.16s ease;
+
+  &:hover {
+    color: var(--primary-color);
+  }
 }
 
 .empty-state {

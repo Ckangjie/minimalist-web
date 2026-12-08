@@ -17,6 +17,9 @@
 
     <!-- PC 端全站拟物悬挂吊灯开关（全站各页面通用） -->
     <HangingBulb />
+
+    <!-- 全局快捷搜索面板（Ctrl+K / Cmd+K / / 呼出） -->
+    <CommandPalette />
   </div>
 </template>
 
@@ -25,6 +28,7 @@ import { RouterView } from "vue-router";
 import AppFooter from "./AppFooter.vue";
 import AppHeader from "./AppHeader.vue";
 import BackToTop from "@/components/BackToTop.vue";
+import CommandPalette from "@/components/CommandPalette.vue";
 import HangingBulb from "@/components/HangingBulb.vue";
 </script>
 

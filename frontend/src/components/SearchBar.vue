@@ -39,7 +39,7 @@
       <div class="channel-divider h-5 w-1px mx-2 flex-shrink-0"></div>
 
       <!-- 输入框主体 -->
-      <div class="search-input-field flex-1 flex items-center min-w-0 pr-1 pl-1">
+      <div class="search-input-field flex-1 flex items-center gap-1.5 min-w-0 pr-1 pl-1">
         <input
           ref="inputRef"
           v-model="internalKeyword"
@@ -57,6 +57,23 @@
         >
           ✕
         </button>
+        <button
+          v-if="!isSiteSearch"
+          type="button"
+          class="external-search-btn px-3 py-1 rounded-lg text-xs font-medium cursor-pointer flex-shrink-0 transition-colors duration-200"
+          @click="handleSearch"
+        >
+          搜索
+        </button>
+        <button
+          v-else-if="!hasKeyword"
+          type="button"
+          class="shortcut-trigger-btn hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium cursor-pointer flex-shrink-0 transition-colors duration-200"
+          title="打开全局快捷搜索面板"
+          @click="openPalette"
+        >
+          <kbd class="shortcut-kbd">{{ shortcutLabel }}</kbd>
+        </button>
       </div>
     </div>
 
@@ -70,15 +87,23 @@
 </template>
 
 <script setup>
+import { useQuickAccess } from "@/composables/useQuickAccess";
+import { openExternalSearch, SEARCH_ENGINES } from "@/utils/search";
 import { computed, nextTick, ref, watch } from "vue";
 
-const SEARCH_ENGINES = [
-  { id: "site", name: "站内直搜", icon: "🔍", placeholder: "输入关键词实时过滤导航书签..." },
-  { id: "google", name: "Google", icon: "🌐", url: "https://www.google.com/search?q=" },
-  { id: "github", name: "GitHub", icon: "🐙", url: "https://github.com/search?q=" },
-  { id: "baidu", name: "百度", icon: "🐾", url: "https://www.baidu.com/s?wd=" },
-  { id: "bing", name: "Bing", icon: "⚡", url: "https://www.bing.com/search?q=" }
-];
+const ENGINE_STORAGE_KEY = "jie_hub_search_engine";
+
+const loadInitialEngine = () => {
+  try {
+    const saved = localStorage.getItem(ENGINE_STORAGE_KEY);
+    if (saved && SEARCH_ENGINES.some((item) => item.id === saved)) {
+      return saved;
+    }
+  } catch {
+    // 忽略读取异常
+  }
+  return "site";
+};
 
 const props = defineProps({
   modelValue: {
@@ -89,9 +114,15 @@ const props = defineProps({
 
 const emit = defineEmits(["update:modelValue"]);
 
-const activeEngineId = ref("site");
+const { openPalette } = useQuickAccess();
+
+const activeEngineId = ref(loadInitialEngine());
 const internalKeyword = ref(props.modelValue);
 const inputRef = ref(null);
+
+const isMacPlatform =
+  typeof navigator !== "undefined" && /mac/i.test(navigator.platform || navigator.userAgent || "");
+const shortcutLabel = isMacPlatform ? "⌘ K" : "Ctrl K";
 
 watch(
   () => props.modelValue,
@@ -129,8 +160,15 @@ const currentPlaceholder = computed(() => {
 
 const handleEngineSelect = (id) => {
   activeEngineId.value = id;
+  try {
+    localStorage.setItem(ENGINE_STORAGE_KEY, id);
+  } catch {
+    // 忽略持久化异常
+  }
   if (id === "site") {
     emit("update:modelValue", internalKeyword.value);
+  } else if (props.modelValue) {
+    emit("update:modelValue", "");
   }
   nextTick(() => {
     inputRef.value?.focus();
@@ -153,8 +191,7 @@ const handleSearch = () => {
   if (isSiteSearch.value) {
     emit("update:modelValue", query);
   } else if (currentEngine.value?.url) {
-    const targetUrl = `${currentEngine.value.url}${encodeURIComponent(query)}`;
-    window.open(targetUrl, "_blank", "noopener,noreferrer");
+    openExternalSearch(currentEngine.value, query);
   }
 };
 </script>
@@ -212,6 +249,34 @@ const handleSearch = () => {
   &:hover {
     background-color: var(--border-color);
     color: var(--text-primary);
+  }
+}
+
+.external-search-btn {
+  background-color: var(--primary-color);
+  color: #ffffff;
+  border: none;
+
+  &:hover {
+    opacity: 0.9;
+  }
+}
+
+.shortcut-trigger-btn {
+  background-color: var(--bg-surface-soft);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+
+  &:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+    background-color: var(--primary-light);
+  }
+
+  .shortcut-kbd {
+    font-family: inherit;
+    font-size: 11px;
+    line-height: 1.4;
   }
 }
 
