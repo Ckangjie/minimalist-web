@@ -531,6 +531,14 @@ const handleSubmitReply = async () => {
 };
 
 onMounted(() => {
+  // 摸鱼打卡导流：读取预填文案
+  try {
+    const prefill = sessionStorage.getItem("jie_hub_guestbook_prefill");
+    if (prefill) {
+      rootForm.content = prefill.slice(0, 200);
+      sessionStorage.removeItem("jie_hub_guestbook_prefill");
+    }
+  } catch {}
   fetchComments();
 });
 </script>

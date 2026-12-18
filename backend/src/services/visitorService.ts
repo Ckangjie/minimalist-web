@@ -44,11 +44,29 @@ export const getOnlineCount = () => {
   return Math.max(1, activeSessions.size);
 };
 
-export const getOnlineStatsData = async (db: any, currentUuid?: string) => {
-  if (currentUuid) {
-    recordActiveSession(currentUuid);
+export const getOnlineStatsData = async (db: any, currentUuid?: string, kv?: KVNamespace) => {
+  let onlineCount: number;
+  if (kv) {
+    // Workers 多实例内存不共享，在线会话存 KV（TTL 5 分钟心跳过期）
+    try {
+      if (currentUuid && UUID_PATTERN.test(currentUuid)) {
+        await kv.put(`online:${currentUuid}`, String(Date.now()), {
+          expirationTtl: SESSION_TTL_MS / 1000
+        });
+      }
+      const listed = await kv.list({ prefix: "online:", limit: 1000 });
+      onlineCount = Math.max(1, listed.keys.length);
+    } catch {
+      if (currentUuid) recordActiveSession(currentUuid);
+      onlineCount = getOnlineCount();
+    }
+  } else {
+    // 本地 Bun 单进程，内存统计即可
+    if (currentUuid) {
+      recordActiveSession(currentUuid);
+    }
+    onlineCount = getOnlineCount();
   }
-  const onlineCount = getOnlineCount();
 
   const totalRes = await db
     .select({ count: sql<number>`count(*)` })

@@ -12,6 +12,9 @@
 
     <AppFooter class="footer" />
 
+    <!-- 移动端底部 Tab 栏 -->
+    <MobileTabBar />
+
     <!-- 全局全站回到顶部组件（统一全局挂载一次，各路由通用） -->
     <BackToTop />
 
@@ -27,6 +30,7 @@
 import { RouterView } from "vue-router";
 import AppFooter from "./AppFooter.vue";
 import AppHeader from "./AppHeader.vue";
+import MobileTabBar from "./MobileTabBar.vue";
 import BackToTop from "@/components/BackToTop.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
 import HangingBulb from "@/components/HangingBulb.vue";
@@ -57,6 +61,11 @@ import HangingBulb from "@/components/HangingBulb.vue";
     min-width: 0;
     display: flex;
     flex-direction: column;
+  }
+
+  // 移动端为底部 Tab 栏预留空间
+  @media (max-width: 767px) {
+    padding-bottom: calc(60px + env(safe-area-inset-bottom));
   }
 }
 </style>

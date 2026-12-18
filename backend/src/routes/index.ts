@@ -9,6 +9,9 @@ import * as authController from "../controllers/authController";
 import * as visitorController from "../controllers/visitorController";
 import * as friendLinkController from "../controllers/friendLinkController";
 import * as navController from "../controllers/navController";
+import * as holidayController from "../controllers/holidayController";
+import * as hotController from "../controllers/hotController";
+import * as miscController from "../controllers/miscController";
 
 const apiRouter = new Hono<{ Bindings: Bindings; Variables: AuthVariables }>();
 
@@ -122,9 +125,17 @@ apiRouter.put("/admin/friend-links/:id/status", friendLinkController.changeStatu
 apiRouter.put("/admin/friend-links/:id", friendLinkController.updateInfo);
 apiRouter.delete("/admin/friend-links/:id", friendLinkController.remove);
 
-// 导航数据接口
-apiRouter.get("/nav", navController.getPublicList);
+// 导航工具接口
 apiRouter.get("/nav/tools", navController.getPublicTools);
+
+// 法定节假日接口（自动更新，KV 缓存）
+apiRouter.get("/holidays", holidayController.getHolidays);
+
+// 热搜聚合接口（KV 缓存 30 分钟）
+apiRouter.get("/hot", hotController.getHotList);
+
+// 历史上的今天（KV 按日缓存）
+apiRouter.get("/history-today", miscController.getHistoryToday);
 apiRouter.get("/admin/nav/categories", navController.getManageCategoryList);
 apiRouter.post("/admin/nav/categories", navController.createCategory);
 apiRouter.put("/admin/nav/categories/:id", navController.updateCategory);

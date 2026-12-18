@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://du1.ccwu.cc/sitemap.xml

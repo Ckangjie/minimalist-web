@@ -21,7 +21,7 @@
               v-model="keyword"
               type="text"
               class="palette-input flex-1 min-w-0 bg-transparent border-none outline-none text-sm"
-              placeholder="搜索全站导航、书签、工具，或按 Tab 切换外搜..."
+              placeholder="搜索导航工具，或按 Tab 切换外搜..."
               @keydown="handleInputKeydown"
             />
             <button
@@ -56,7 +56,7 @@
                 常用直达（置顶与最近访问）
               </div>
               <div v-else class="palette-empty py-10 px-4 text-center flex flex-col items-center gap-2">
-                <p class="text-xs m-0">输入关键词可跨「系统导航 / 个人书签 / 导航工具」聚合检索</p>
+                <p class="text-xs m-0">输入关键词可检索「导航工具」</p>
                 <p class="text-[11px] opacity-75 m-0">在任意卡片点击星标置顶，或访问过的站点会自动出现在这里</p>
               </div>
             </template>
@@ -66,7 +66,7 @@
               v-else-if="siteMatchList.length === 0 && !isExternalOnly"
               class="palette-section-title px-2.5 py-1 text-[11px]"
             >
-              未找到匹配的站内导航，回车可直接使用外部搜索引擎：
+              未找到匹配的工具，回车可直接使用外部搜索引擎：
             </div>
 
             <!-- 统一可键盘选择的结果行 -->
@@ -151,7 +151,7 @@
               <span class="flex items-center gap-1"><kbd class="palette-kbd px-1 py-0.2 rounded">↵</kbd> 打开</span>
               <span class="flex items-center gap-1"><kbd class="palette-kbd px-1 py-0.2 rounded">Tab</kbd> 切换外搜</span>
             </div>
-            <span>跨系统 / 书签 / 工具聚合检索</span>
+            <span>导航工具检索</span>
           </div>
         </div>
       </div>
@@ -160,7 +160,7 @@
 </template>
 
 <script setup>
-import { useBookmarks } from "@/composables/useBookmarks";
+import { useTools } from "@/composables/useTools";
 import { useQuickAccess } from "@/composables/useQuickAccess";
 import {
   EXTERNAL_SEARCH_ENGINES,
@@ -172,7 +172,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 
 const MAX_SITE_RESULTS = 20;
 
-const { systemCategories, customCategories, toolCategories } = useBookmarks();
+const { toolCategories } = useTools();
 const {
   quickAccessItems,
   isPaletteOpen,
@@ -190,7 +190,7 @@ const listRef = ref(null);
 
 const hasKeyword = computed(() => keyword.value.trim().length > 0);
 
-// 合并系统导航、个人书签与导航工具的扁平索引
+// 导航工具的扁平索引
 const allIndexedItems = computed(() => {
   const result = [];
   const seenKeys = new Set();
@@ -211,8 +211,6 @@ const allIndexedItems = computed(() => {
     }
   };
 
-  appendCategories(systemCategories.value, "系统");
-  appendCategories(customCategories.value, "收藏");
   appendCategories(toolCategories.value, "工具");
 
   return result;

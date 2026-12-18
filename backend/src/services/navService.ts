@@ -1,4 +1,4 @@
-import { eq, ne, and, or, like, asc, sql, inArray } from "drizzle-orm";
+import { eq, and, or, like, asc, sql, inArray } from "drizzle-orm";
 import { schema } from "../db";
 
 const { navCategory, navItem } = schema;
@@ -51,65 +51,6 @@ export const DEFAULT_TOOL_NAV = [
     ]
   }
 ];
-
-/**
- * 前台：获取所有可见系统分类及其可见条目（排除自研工具分类）
- */
-export const getPublicNavCategories = async (db: any) => {
-  const categories = await db
-    .select({
-      id: navCategory.id,
-      slug: navCategory.slug,
-      name: navCategory.name,
-      description: navCategory.description,
-      sortOrder: navCategory.sortOrder
-    })
-    .from(navCategory)
-    .where(and(eq(navCategory.isVisible, true), ne(navCategory.slug, "nav-tools")))
-    .orderBy(asc(navCategory.sortOrder), asc(navCategory.id));
-
-  if (categories.length === 0) return [];
-
-  const categoryIds = categories.map((c: any) => c.id);
-
-  const items = await db
-    .select({
-      id: navItem.id,
-      categoryId: navItem.categoryId,
-      slug: navItem.slug,
-      title: navItem.title,
-      url: navItem.url,
-      desc: navItem.desc,
-      tag: navItem.tag,
-      sortOrder: navItem.sortOrder
-    })
-    .from(navItem)
-    .where(eq(navItem.isVisible, true))
-    .orderBy(asc(navItem.sortOrder), asc(navItem.id));
-
-  const itemMap = new Map<number, any[]>();
-  for (const item of items) {
-    if (!categoryIds.includes(item.categoryId)) continue;
-    if (!itemMap.has(item.categoryId)) itemMap.set(item.categoryId, []);
-    itemMap.get(item.categoryId)!.push({
-      id: item.slug || String(item.id),
-      dbId: item.id,
-      slug: item.slug,
-      title: item.title,
-      url: item.url,
-      desc: item.desc,
-      tag: item.tag,
-      sortOrder: item.sortOrder
-    });
-  }
-
-  return categories.map((c: any) => ({
-    ...c,
-    id: c.slug || String(c.id),
-    dbId: c.id,
-    items: itemMap.get(c.id) ?? []
-  }));
-};
 
 /**
  * 前台：获取自研工具分类及其可见条目

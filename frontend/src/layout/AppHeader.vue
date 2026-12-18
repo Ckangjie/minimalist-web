@@ -12,30 +12,24 @@
           <button
             type="button"
             class="mode-tab-btn flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all cursor-pointer"
-            :class="{ 'is-active': isSystemActive }"
-            @click="handleModeSwitch('system')"
+            :class="{ 'is-active': isMoyuActive }"
+            @click="navigateToMoyu"
           >
-            系统导航
+            <span>摸鱼</span>
           </button>
           <button
             type="button"
             class="mode-tab-btn flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all cursor-pointer"
-            :class="{ 'is-active': isBookmarksActive }"
-            @click="handleModeSwitch('bookmarks')"
+            :class="{ 'is-active': isLifeActive }"
+            @click="navigateToLife"
           >
-            <span>收藏导航</span>
-            <span
-              v-if="customCount > 0"
-              class="tab-count-badge text-xs px-1.5 py-0.2 rounded-full font-medium"
-            >
-              {{ customCount }}
-            </span>
+            <span>生活工具</span>
           </button>
           <button
             type="button"
             class="mode-tab-btn flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all cursor-pointer"
             :class="{ 'is-active': isToolsActive }"
-            @click="handleModeSwitch('tools')"
+            @click="navigateToTools"
           >
             <span>导航工具</span>
             <span
@@ -208,16 +202,24 @@
             <button
               type="button"
               class="mobile-mode-btn"
-              :class="{ 'is-active': isSystemActive }"
-              @click="handleMobileModeSwitch('system')"
+              :class="{ 'is-active': isMoyuActive }"
+              @click="handleMobileMoyu"
             >
-              <span>系统导航</span>
+              <span>摸鱼</span>
+            </button>
+            <button
+              type="button"
+              class="mobile-mode-btn"
+              :class="{ 'is-active': isLifeActive }"
+              @click="handleMobileLife"
+            >
+              <span>生活工具</span>
             </button>
             <button
               type="button"
               class="mobile-mode-btn"
               :class="{ 'is-active': isToolsActive }"
-              @click="handleMobileModeSwitch('tools')"
+              @click="handleMobileTools"
             >
               <span>导航工具</span>
               <span v-if="toolsCount > 0" class="mode-count-tag">{{ toolsCount }}</span>
@@ -240,21 +242,12 @@
             </button>
           </div>
 
-          <!-- 子分类标题栏（系统导航模式下固定可见） -->
-          <div
-            v-if="currentNavMode === 'system'"
-            class="px-1 pt-1 text-xs font-semibold text-muted flex items-center justify-between select-none"
-          >
-            <span>系统导航分类</span>
-            <span class="text-[11px] opacity-60">{{ mobileNavItems.length }} 个分类</span>
-          </div>
         </div>
 
         <!-- 独立滚动区域：仅内部子分类列表滚动 -->
         <nav class="mobile-menu__nav p-3 flex flex-col gap-1.5 flex-1 min-h-0 overflow-y-auto">
           <!-- 导航工具模式提示（工具模式不显示侧栏层级，直接导向视图） -->
           <div
-            v-if="currentNavMode === 'tools'"
             class="mobile-tools-prompt p-3 rounded-xl bg-[var(--bg-surface-soft)] border border-[var(--border-color)] flex flex-col gap-2"
           >
             <div class="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
@@ -272,20 +265,6 @@
             </button>
           </div>
 
-          <!-- 系统导航 / 收藏导航模式下的子分类列表（独立滚动项） -->
-          <template v-else>
-            <a
-              v-for="item in mobileNavItems"
-              :key="item.id"
-              :href="`#category-${item.id}`"
-              class="mobile-link flex items-center justify-between"
-              :class="{ 'is-active': activeSection === item.id }"
-              @click.prevent="scrollToCategory(item.id)"
-            >
-              <span class="truncate">{{ item.label }}</span>
-              <span class="text-xs opacity-50">{{ item.count }}</span>
-            </a>
-          </template>
         </nav>
 
       </aside>
@@ -295,10 +274,10 @@
 
 <script setup>
 import ThemeToggle from "@/components/ThemeToggle.vue";
-import { useBookmarks } from "@/composables/useBookmarks";
+import { useTools } from "@/composables/useTools";
 import { useVisitorUser } from "@/composables/useVisitorUser";
 import { ElMessage } from "element-plus";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 const route = useRoute();
@@ -330,42 +309,29 @@ const handleSaveEmail = async () => {
   ElMessage.success("通知邮箱已更新");
 };
 
-const { currentNavMode, activeCategories, systemCategories, customCount, toolsCount, switchNavMode } = useBookmarks();
+const { toolsCount } = useTools();
 
 const isGuestbookActive = computed(() => route.path === "/guestbook");
 const isExploreActive = computed(() => route.path === "/explore");
-const isSystemActive = computed(() => route.path === "/" || route.path === "/system");
-const isBookmarksActive = computed(() => route.path === "/bookmarks");
+const isMoyuActive = computed(() => route.path === "/");
+const isLifeActive = computed(() => route.path.startsWith("/life"));
 const isToolsActive = computed(() => route.path === "/tools");
 
-watch(
-  () => route.path,
-  (path) => {
-    if (path === "/bookmarks") {
-      switchNavMode("bookmarks");
-    } else if (path === "/tools") {
-      switchNavMode("tools");
-    } else if (path === "/" || path === "/system") {
-      switchNavMode("system");
-    }
-  },
-  { immediate: true }
-);
+const navigateToMoyu = () => {
+  if (route.path !== "/") {
+    router.push("/");
+  }
+};
 
-const handleModeSwitch = (mode) => {
-  switchNavMode(mode);
-  if (mode === "system") {
-    if (route.path !== "/" && route.path !== "/system") {
-      router.push("/");
-    }
-  } else if (mode === "bookmarks") {
-    if (route.path !== "/bookmarks") {
-      router.push("/bookmarks");
-    }
-  } else if (mode === "tools") {
-    if (route.path !== "/tools") {
-      router.push("/tools");
-    }
+const navigateToLife = () => {
+  if (!route.path.startsWith("/life")) {
+    router.push("/life");
+  }
+};
+
+const navigateToTools = () => {
+  if (route.path !== "/tools") {
+    router.push("/tools");
   }
 };
 
@@ -398,26 +364,29 @@ const scrollActiveTabIntoView = () => {
   });
 };
 
-// 移动端切换模式：切换到工具时自动收起抽屉直接浏览
-const handleMobileModeSwitch = (mode) => {
-  switchNavMode(mode);
-  if (mode === "system") {
-    if (route.path !== "/" && route.path !== "/system") {
-      router.push("/");
-    }
-  } else if (mode === "bookmarks") {
-    if (route.path !== "/bookmarks") {
-      router.push("/bookmarks");
-    }
-  } else if (mode === "tools") {
-    if (route.path !== "/tools") {
-      router.push("/tools");
-    }
+const handleMobileMoyu = () => {
+  closeMenu();
+  if (route.path !== "/") {
+    router.push("/");
   }
   scrollActiveTabIntoView();
-  if (mode === "tools") {
-    closeMenu();
+};
+
+const handleMobileLife = () => {
+  closeMenu();
+  if (!route.path.startsWith("/life")) {
+    router.push("/life");
   }
+  scrollActiveTabIntoView();
+};
+
+// 移动端切换到导航工具：自动收起抽屉直接浏览
+const handleMobileTools = () => {
+  if (route.path !== "/tools") {
+    router.push("/tools");
+  }
+  scrollActiveTabIntoView();
+  closeMenu();
 };
 
 const handleMobileGuestbook = () => {
@@ -432,37 +401,7 @@ const handleMobileExplore = () => {
   scrollActiveTabIntoView();
 };
 
-// 移动端子分类导航根据当前模式动态跟随
-const mobileNavItems = computed(() => {
-  return activeCategories.value.map((cat) => ({
-    id: cat.id,
-    label: cat.name,
-    count: cat.items?.length || 0
-  }));
-});
-
-const subNavItems = computed(() => {
-  return activeCategories.value.map((cat) => ({
-    id: cat.id,
-    label: cat.name,
-    count: cat.items?.length || 0
-  }));
-});
-
-const activeSection = ref(subNavItems.value[0]?.id ?? "dev-tools");
-
-watch(
-  () => activeCategories.value,
-  (newVal) => {
-    if (newVal?.length > 0) {
-      activeSection.value = newVal[0].id;
-    }
-  }
-);
 const isMenuOpen = ref(false);
-
-let isManualScrolling = false;
-let manualScrollTimer = null;
 
 const toggleMenu = () => {
   isMenuOpen.value = !isMenuOpen.value;
@@ -478,48 +417,8 @@ watch(
   }
 );
 
-watch(
-  () => currentNavMode.value,
-  () => {
-    scrollActiveTabIntoView();
-  }
-);
-
 const closeMenu = () => {
   isMenuOpen.value = false;
-};
-
-// 锚点跳转（平滑滚动锁）
-const scrollToCategory = (id) => {
-  activeSection.value = id;
-  isManualScrolling = true;
-
-  if (manualScrollTimer) {
-    clearTimeout(manualScrollTimer);
-  }
-
-  const target = document.getElementById(`category-${id}`);
-  if (target) {
-    const headerOffset = 70;
-    const elementPosition = target.getBoundingClientRect().top;
-    const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
-    window.scrollTo({
-      top: offsetPosition,
-      behavior: "smooth"
-    });
-  }
-
-  const unlock = () => {
-    isManualScrolling = false;
-    window.removeEventListener("scrollend", unlock);
-  };
-
-  if ("onscrollend" in window) {
-    window.addEventListener("scrollend", unlock, { once: true });
-  }
-  manualScrollTimer = setTimeout(unlock, 800);
-
-  closeMenu();
 };
 
 watch(isMenuOpen, (open) => {
@@ -527,63 +426,7 @@ watch(isMenuOpen, (open) => {
   document.body.classList.toggle("mobile-menu-open", open);
 });
 
-// 确定性的视口滚动监听
-let ticking = false;
-const handleScrollSpy = () => {
-  if (isManualScrolling) return;
-
-  if (!ticking) {
-    window.requestAnimationFrame(() => {
-      if (isManualScrolling) {
-        ticking = false;
-        return;
-      }
-
-      const items = subNavItems.value;
-      if (!items.length) {
-        ticking = false;
-        return;
-      }
-
-      const scrollY = window.scrollY;
-      const headerOffset = 90;
-
-      if (window.innerHeight + scrollY >= document.documentElement.scrollHeight - 50) {
-        activeSection.value = items[items.length - 1].id;
-        ticking = false;
-        return;
-      }
-
-      for (let i = items.length - 1; i >= 0; i--) {
-        const item = items[i];
-        const el = document.getElementById(`category-${item.id}`);
-        if (el) {
-          const top = el.offsetTop - headerOffset;
-          if (scrollY >= top - 20) {
-            activeSection.value = item.id;
-            ticking = false;
-            return;
-          }
-        }
-      }
-
-      activeSection.value = items[0].id;
-      ticking = false;
-    });
-    ticking = true;
-  }
-};
-
-onMounted(() => {
-  window.addEventListener("scroll", handleScrollSpy, { passive: true });
-  handleScrollSpy();
-});
-
 onUnmounted(() => {
-  window.removeEventListener("scroll", handleScrollSpy);
-  if (manualScrollTimer) {
-    clearTimeout(manualScrollTimer);
-  }
   document.body.style.overflow = "";
   document.body.classList.remove("mobile-menu-open");
 });

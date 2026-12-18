@@ -2,7 +2,7 @@
   <footer class="footer border-t">
     <div class="footer-inner max-w-1200px mx-auto px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[var(--text-muted)]">
       <p class="footer-copy m-0">
-        &copy; {{ year }} <b>Jie Hub</b> · 云端聚合导航 · Powered by Cloudflare Pages &amp; Workers
+        &copy; {{ year }} <b>Jie Hub</b> · 摸鱼有道，生活有料 · Powered by Cloudflare Pages &amp; Workers
       </p>
 
       <!-- 在线用户与全站访客统计数据 -->
@@ -24,9 +24,18 @@ import request from "@/utils/request";
 
 const year = new Date().getFullYear();
 
+// 先用上次缓存值渲染，避免刷新时累计访客闪 0
+const cachedStats = (() => {
+  try {
+    return JSON.parse(localStorage.getItem("jie_hub_stats_cache") || "{}");
+  } catch {
+    return {};
+  }
+})();
+
 const stats = reactive({
-  onlineCount: 1,
-  totalVisitors: 0
+  onlineCount: cachedStats.onlineCount || 1,
+  totalVisitors: cachedStats.totalVisitors || 0
 });
 
 let timer = null;
@@ -41,7 +50,13 @@ const fetchOnlineStats = async () => {
     const res = await request(`/api/stats/online${uuid ? `?uuid=${encodeURIComponent(uuid)}` : ""}`);
     if (res) {
       if (typeof res.onlineCount === "number") stats.onlineCount = res.onlineCount;
-      if (typeof res.totalVisitors === "number") stats.totalVisitors = res.totalVisitors;
+      // 累计访客只增不减，接口异常返回 0 时保留旧值
+      if (typeof res.totalVisitors === "number" && res.totalVisitors >= stats.totalVisitors) {
+        stats.totalVisitors = res.totalVisitors;
+      }
+      try {
+        localStorage.setItem("jie_hub_stats_cache", JSON.stringify(stats));
+      } catch {}
     }
   } catch {
     return;

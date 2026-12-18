@@ -55,7 +55,7 @@ const routes: RouteRecordRaw[] = [
         name: "NavManage",
         component: () => import("@/views/nav/index.vue"),
         meta: {
-          title: "导航管理",
+          title: "工具管理",
           icon: "Grid"
         }
       }

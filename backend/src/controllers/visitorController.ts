@@ -41,7 +41,8 @@ export const getOnlineStats = async (c: Context) => {
   try {
     const db = getDatabase(c);
     const uuid = c.req.query("uuid");
-    const data = await getOnlineStatsData(db, uuid);
+    const kv = getKv(c.env);
+    const data = await getOnlineStatsData(db, uuid, kv);
     return success(c, data, "获取成功");
   } catch (error: any) {
     return fail(c, error.message || "获取在线统计失败", 500);
