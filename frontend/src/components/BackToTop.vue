@@ -140,10 +140,11 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .back-to-top {
     right: 18px;
-    bottom: 24px;
+    // 避开移动端底部 Tab 栏（约 60px + 安全区）
+    bottom: calc(76px + env(safe-area-inset-bottom));
     width: 40px;
     height: 40px;
 
