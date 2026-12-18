@@ -53,10 +53,19 @@ const fetchBaidu = async (): Promise<HotItem[]> => {
 };
 
 const fetchBilibili = async (): Promise<HotItem[]> => {
-  const data = await fetchJson(`https://api.bilibili.com/x/web-interface/popular?ps=${ITEM_LIMIT}&pn=1`, {
-    Referer: "https://www.bilibili.com/"
-  });
-  const list = data?.data?.list ?? [];
+  let data: any;
+  try {
+    data = await fetchJson(`https://api.bilibili.com/x/web-interface/popular?ps=${ITEM_LIMIT}&pn=1`, {
+      Referer: "https://www.bilibili.com/"
+    });
+    if (!data?.data?.list?.length) throw new Error("热门接口无数据");
+  } catch {
+    // 备用：排行榜接口
+    data = await fetchJson("https://api.bilibili.com/x/web-interface/ranking/v2?rid=0&type=all", {
+      Referer: "https://www.bilibili.com/"
+    });
+  }
+  const list = (data?.data?.list ?? []).slice(0, ITEM_LIMIT);
   return list.map((item: any) => ({
     title: item.title,
     url: item.short_link_v2 || `https://www.bilibili.com/video/${item.bvid}`,
