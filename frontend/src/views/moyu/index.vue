@@ -371,7 +371,6 @@ let timer = null;
 onMounted(() => {
   fetchHolidays();
   fetchHotList();
-  initWeather();
   fetchHistoryToday();
   timer = setInterval(() => {
     now.value = new Date();
