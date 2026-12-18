@@ -1,6 +1,6 @@
 /**
  * 热搜聚合服务
- * 数据源：百度热搜 / B站热门 / 微博热搜 / 抖音热榜（各平台公开接口）
+ * 数据源：百度热搜 / 微博热搜 / 抖音热榜 / 今日头条 / B站热搜（各平台公开接口）
  * 策略：KV 缓存 30 分钟；单源失败不影响其他源，失败源返回空列表
  */
 
@@ -53,24 +53,33 @@ const fetchBaidu = async (): Promise<HotItem[]> => {
 };
 
 const fetchBilibili = async (): Promise<HotItem[]> => {
-  let data: any;
+  // 首选热搜词接口（Workers 出口下热门/排行榜接口易被 412 限流，此接口相对宽松）
   try {
-    data = await fetchJson(`https://api.bilibili.com/x/web-interface/popular?ps=${ITEM_LIMIT}&pn=1`, {
-      Referer: "https://www.bilibili.com/"
-    });
-    if (!data?.data?.list?.length) throw new Error("热门接口无数据");
+    const data = await fetchJson(
+      `https://api.bilibili.com/x/web-interface/search/square?limit=${ITEM_LIMIT}`,
+      { Referer: "https://search.bilibili.com/", Origin: "https://search.bilibili.com" }
+    );
+    const list = data?.data?.trending?.list ?? [];
+    if (list.length) {
+      return list.slice(0, ITEM_LIMIT).map((item: any) => ({
+        title: item.show_name || item.keyword,
+        url: `https://search.bilibili.com/all?keyword=${encodeURIComponent(item.keyword)}`,
+        hot: item.heat_score ? String(item.heat_score) : undefined
+      }));
+    }
+    throw new Error("热搜词接口无数据");
   } catch {
-    // 备用：排行榜接口
-    data = await fetchJson("https://api.bilibili.com/x/web-interface/ranking/v2?rid=0&type=all", {
+    // 备用：热门视频接口
+    const data = await fetchJson(`https://api.bilibili.com/x/web-interface/popular?ps=${ITEM_LIMIT}&pn=1`, {
       Referer: "https://www.bilibili.com/"
     });
+    const list = (data?.data?.list ?? []).slice(0, ITEM_LIMIT);
+    return list.map((item: any) => ({
+      title: item.title,
+      url: item.short_link_v2 || `https://www.bilibili.com/video/${item.bvid}`,
+      hot: item.stat?.view ? `${(item.stat.view / 10000).toFixed(1)}万播放` : undefined
+    }));
   }
-  const list = (data?.data?.list ?? []).slice(0, ITEM_LIMIT);
-  return list.map((item: any) => ({
-    title: item.title,
-    url: item.short_link_v2 || `https://www.bilibili.com/video/${item.bvid}`,
-    hot: item.stat?.view ? `${(item.stat.view / 10000).toFixed(1)}万播放` : undefined
-  }));
 };
 
 const fetchWeibo = async (): Promise<HotItem[]> => {
@@ -104,11 +113,27 @@ const fetchDouyin = async (): Promise<HotItem[]> => {
     }));
 };
 
+const fetchToutiao = async (): Promise<HotItem[]> => {
+  const data = await fetchJson("https://www.toutiao.com/hot-event/hot-board/?origin=toutiao_pc", {
+    Referer: "https://www.toutiao.com/"
+  });
+  const list = data?.data ?? [];
+  return list
+    .filter((item: any) => item?.Title)
+    .slice(0, ITEM_LIMIT)
+    .map((item: any) => ({
+      title: item.Title,
+      url: item.Url || `https://www.toutiao.com/search/?keyword=${encodeURIComponent(item.Title)}`,
+      hot: item.HotValue ? String(item.HotValue) : undefined
+    }));
+};
+
 const SOURCE_FETCHERS: Array<{ key: string; name: string; fetch: () => Promise<HotItem[]> }> = [
   { key: "baidu", name: "百度热搜", fetch: fetchBaidu },
   { key: "weibo", name: "微博热搜", fetch: fetchWeibo },
   { key: "douyin", name: "抖音热榜", fetch: fetchDouyin },
-  { key: "bilibili", name: "B站热门", fetch: fetchBilibili }
+  { key: "toutiao", name: "今日头条", fetch: fetchToutiao },
+  { key: "bilibili", name: "B站热搜", fetch: fetchBilibili }
 ];
 
 /**
