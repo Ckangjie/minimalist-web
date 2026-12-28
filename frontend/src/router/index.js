@@ -91,6 +91,24 @@ const routes = [
         name: "Explore",
         component: () => import("@/views/explore/index.vue"),
         meta: { title: "探索好站", description: "精选好站推荐与友情链接。" }
+      },
+      {
+        path: "articles",
+        name: "Articles",
+        component: () => import("@/views/article/index.vue"),
+        meta: { title: "文章", description: "学习笔记与记录。" }
+      },
+      {
+        path: "articles/:id",
+        name: "ArticleDetail",
+        component: () => import("@/views/article/detail.vue"),
+        meta: { title: "文章详情", description: "学习笔记与记录。" }
+      },
+      {
+        path: "agent",
+        name: "AgentChat",
+        component: () => import("@/views/agent/index.vue"),
+        meta: { title: "数据助手", description: "RAG 问答 + Agent 调工具（本地练习）。" }
       }
     ]
   },

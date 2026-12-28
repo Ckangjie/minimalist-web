@@ -12,6 +12,7 @@ import * as navController from "../controllers/navController";
 import * as holidayController from "../controllers/holidayController";
 import * as hotController from "../controllers/hotController";
 import * as miscController from "../controllers/miscController";
+import * as articleController from "../controllers/articleController";
 
 const apiRouter = new Hono<{ Bindings: Bindings; Variables: AuthVariables }>();
 
@@ -124,6 +125,14 @@ apiRouter.post("/admin/friend-links", friendLinkController.createLink);
 apiRouter.put("/admin/friend-links/:id/status", friendLinkController.changeStatus);
 apiRouter.put("/admin/friend-links/:id", friendLinkController.updateInfo);
 apiRouter.delete("/admin/friend-links/:id", friendLinkController.remove);
+
+// 文章模块（纯文章，本地练习 Agent 用；新增走后台鉴权）
+apiRouter.get("/articles", articleController.getList);
+apiRouter.get("/articles/:id", articleController.getDetail);
+apiRouter.get("/admin/articles", articleController.getManageList);
+apiRouter.post("/admin/articles", articleController.create);
+apiRouter.put("/admin/articles/:id", articleController.update);
+apiRouter.delete("/admin/articles/:id", articleController.remove);
 
 // 导航工具接口
 apiRouter.get("/nav/tools", navController.getPublicTools);

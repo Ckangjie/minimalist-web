@@ -125,6 +125,24 @@ export const navItem = sqliteTable("nav_item", {
   updatedAt: text("updated_at").default(sql`(datetime('now'))`).notNull()
 });
 
+/**
+ * 文章表（本地练习 Agent 用，纯文章）
+ */
+export const article = sqliteTable("article", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title").notNull(),
+  summary: text("summary"),
+  content: text("content").notNull(),
+  tags: text("tags"), // 逗号分隔
+  status: text("status").default("published").notNull(), // draft | published | hidden
+  viewCount: integer("view_count").default(0).notNull(),
+  createdAt: text("created_at").default(sql`(datetime('now'))`).notNull(),
+  updatedAt: text("updated_at").default(sql`(datetime('now'))`).notNull()
+});
+
+export type Article = typeof article.$inferSelect;
+export type NewArticle = typeof article.$inferInsert;
+
 export type NavCategory = typeof navCategory.$inferSelect;
 export type NewNavCategory = typeof navCategory.$inferInsert;
 export type NavItem = typeof navItem.$inferSelect;

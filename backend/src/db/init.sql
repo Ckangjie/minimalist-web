@@ -114,6 +114,34 @@ CREATE INDEX IF NOT EXISTS idx_nav_item_category ON nav_item (category_id, sort_
 CREATE INDEX IF NOT EXISTS idx_nav_category_sort ON nav_category (sort_order, id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_nav_item_cat_slug ON nav_item (category_id, slug);
 
+-- 文章表（本地练习 Agent 用）
+CREATE TABLE IF NOT EXISTS article (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  summary TEXT,
+  content TEXT NOT NULL,
+  tags TEXT,
+  status TEXT NOT NULL DEFAULT 'published',
+  view_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_article_status_time ON article (status, created_at, id);
+
+-- 种子文章（练习数据，INSERT OR IGNORE 靠标题去重需唯一索引配合，此处用 NOT EXISTS 防重复）
+INSERT INTO article (title, summary, content, tags)
+SELECT 'Agent 是来回倒腾', '模型想一步、程序做一步，循环往复直到答完。', 'Agent 本质就是来回倒腾：用户提问，程序把问题和工具清单一起发给模型，模型判断后回调用请求（函数名+参数），程序查数据把结果喂回去，模型组织回答。信息不够就再循环一轮。模型负责想和说，程序负责查和做。循环要设上限，防止无限倒腾烧 token。', 'Agent,学习笔记'
+WHERE NOT EXISTS (SELECT 1 FROM article WHERE title = 'Agent 是来回倒腾');
+
+INSERT INTO article (title, summary, content, tags)
+SELECT '工具和 RAG 怎么分', '精确条件走工具，理解文本意思走 RAG。', '问题里有精确条件（时间、数量、排序、统计）走工具查数据库；问题要理解文本意思（抱怨、评价、提到过）走 RAG 语义检索。RAG 召回原文片段，模型基于片段回答带引用；工具查精确数字，模型只负责转述。两条路在一个 Agent 里并存，RAG 在 Agent 眼里也是一个工具。', 'RAG,工具,学习笔记'
+WHERE NOT EXISTS (SELECT 1 FROM article WHERE title = '工具和 RAG 怎么分');
+
+INSERT INTO article (title, summary, content, tags)
+SELECT '嵌入模型不能中途换', '同一语义空间，向量才可比。', '入库和查询必须用同一个嵌入模型：同一个模型生成的向量才在同一个语义空间里，距离才有意义。换模型等于换坐标系，全部数据要重新向量化入库，没有捷径。中文选 BGE 或 M3E，选型一次选对。', 'RAG,嵌入,学习笔记'
+WHERE NOT EXISTS (SELECT 1 FROM article WHERE title = '嵌入模型不能中途换');
+
 -- 默认自研导航工具初始分类与条目
 INSERT OR IGNORE INTO nav_category (slug, name, description, sort_order, is_visible)
 VALUES ('nav-tools', '导航工具', '自研工具资源包与开源项目集合，支持离线包直接下载与 GitHub 仓库直达', 99, 1);

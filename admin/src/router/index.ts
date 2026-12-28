@@ -51,6 +51,15 @@ const routes: RouteRecordRaw[] = [
         }
       },
       {
+        path: "article",
+        name: "ArticleManage",
+        component: () => import("@/views/article/index.vue"),
+        meta: {
+          title: "文章管理",
+          icon: "Notebook"
+        }
+      },
+      {
         path: "nav",
         name: "NavManage",
         component: () => import("@/views/nav/index.vue"),
