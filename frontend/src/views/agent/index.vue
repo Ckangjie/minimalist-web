@@ -3,6 +3,7 @@
     <div class="agent-head">
       <h1>数据助手</h1>
       <p>问用户、评论、文章——工具查精确数据，RAG 查文章正文（本地练习）</p>
+      <button class="new-chat" @click="newChat">新会话</button>
     </div>
 
     <div ref="listRef" class="chat-list">
@@ -25,7 +26,8 @@
               🔧 {{ t.tool }}
             </span>
           </div>
-          <div class="text">{{ m.content }}</div>
+          <div v-if="m.role === 'assistant'" class="text md" v-html="renderMd(m.content)"></div>
+          <div v-else class="text">{{ m.content }}</div>
         </div>
       </div>
 
@@ -48,7 +50,8 @@
 <script setup>
 import { nextTick, ref } from "vue";
 
-const AGENT_BASE = "http://127.0.0.1:8000";
+const AGENT_BASE = "http://127.0.0.1:8001";
+const AGENT_API_KEY = "jiehub-agent-local"; // 本地练习 key，正式环境不能放前端
 
 const examples = [
   "最近 30 天新增了多少用户？",
@@ -62,6 +65,50 @@ const input = ref("");
 const loading = ref(false);
 const listRef = ref(null);
 
+// 会话 id 存本地：后端按 thread_id 记短期记忆，刷新页面不丢上下文
+// crypto.randomUUID 只在安全上下文可用（localhost/https），局域网 IP 访问要兜底
+function genId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return "t-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+const threadId = ref(localStorage.getItem("agent-thread") || genId());
+localStorage.setItem("agent-thread", threadId.value);
+
+function newChat() {
+  threadId.value = genId();
+  localStorage.setItem("agent-thread", threadId.value);
+  messages.value = [];
+}
+
+// 轻量 Markdown 渲染：先转义防注入，再处理加粗/行内代码/标题/列表/换行
+function renderMd(text) {
+  if (!text) return "";
+  const esc = text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  const lines = esc.split("\n");
+  let html = "";
+  let inList = false;
+  for (const raw of lines) {
+    const line = raw
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>");
+    const li = line.match(/^\s*[-*]\s+(.*)$/);
+    const h = line.match(/^#{1,3}\s+(.*)$/);
+    if (li) {
+      if (!inList) { html += "<ul>"; inList = true; }
+      html += `<li>${li[1]}</li>`;
+    } else {
+      if (inList) { html += "</ul>"; inList = false; }
+      if (h) html += `<div class="md-h">${h[1]}</div>`;
+      else if (line.trim()) html += `<p>${line}</p>`;
+    }
+  }
+  if (inList) html += "</ul>";
+  return html;
+}
+
 async function scrollBottom() {
   await nextTick();
   if (listRef.value) listRef.value.scrollTop = listRef.value.scrollHeight;
@@ -69,10 +116,6 @@ async function scrollBottom() {
 
 async function ask(question) {
   if (loading.value) return;
-  const history = messages.value.map((m) => ({
-    role: m.role,
-    content: m.content
-  }));
   messages.value.push({ role: "user", content: question });
   messages.value.push({ role: "assistant", content: "", trace: [] });
   // 必须取响应式代理再改，改原始对象页面不刷新
@@ -82,8 +125,11 @@ async function ask(question) {
   try {
     const res = await fetch(`${AGENT_BASE}/api/agent/chat/stream`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, history })
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-Key": AGENT_API_KEY
+      },
+      body: JSON.stringify({ question, thread_id: threadId.value })
     });
     if (!res.ok || !res.body) throw new Error("bad response");
 
@@ -111,7 +157,7 @@ async function ask(question) {
     if (!reply.content) reply.content = "（无回答）";
   } catch (e) {
     reply.content =
-      "连不上 Agent 服务（127.0.0.1:8000），先启动 FastAPI 后端再试。";
+      "连不上 Agent 服务（127.0.0.1:8001），先启动 LangChain 后端再试。";
   } finally {
     loading.value = false;
     scrollBottom();
@@ -137,6 +183,8 @@ function submit() {
 }
 
 .agent-head {
+  position: relative;
+
   h1 {
     font-size: 24px;
     margin: 0 0 6px;
@@ -145,6 +193,24 @@ function submit() {
     margin: 0 0 16px;
     color: var(--text-muted, #888);
     font-size: 14px;
+  }
+
+  .new-chat {
+    position: absolute;
+    top: 0;
+    right: 0;
+    border: 1px solid var(--border-color, #ddd);
+    background: var(--bg-surface, #fff);
+    color: inherit;
+    border-radius: 999px;
+    padding: 6px 14px;
+    cursor: pointer;
+    font-size: 13px;
+
+    &:hover {
+      border-color: var(--primary-color, #409eff);
+      color: var(--primary-color, #409eff);
+    }
   }
 }
 
@@ -231,6 +297,30 @@ function submit() {
 
     &.thinking {
       color: var(--text-muted, #888);
+    }
+
+    &.md {
+      white-space: normal;
+
+      :deep(p) {
+        margin: 0 0 8px;
+        &:last-child { margin-bottom: 0; }
+      }
+      :deep(ul) {
+        margin: 4px 0 8px;
+        padding-left: 20px;
+      }
+      :deep(li) { margin: 3px 0; }
+      :deep(code) {
+        background: rgba(64, 158, 255, 0.12);
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 13px;
+      }
+      :deep(.md-h) {
+        font-weight: 600;
+        margin: 10px 0 6px;
+      }
     }
   }
 }
